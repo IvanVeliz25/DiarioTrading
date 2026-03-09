@@ -1,0 +1,404 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Trading Journal Cloud - Zasweb</title>
+    
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.5.23/jspdf.plugin.autotable.min.js"></script>
+
+    <style>
+        :root {
+            --primary: #2563eb; --secondary: #10b981; --warning: #f59e0b;
+            --danger: #ef4444; --dark: #1e293b; --light: #f8fafc; --white: #ffffff;
+            --long: #3b82f6; --short: #f97316;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            background-color: #f1f5f9; margin: 0; padding: 10px; color: var(--dark);
+        }
+
+        .container { max-width: 650px; margin: 0 auto; }
+        .card { background: var(--white); border-radius: 16px; padding: 20px; margin-bottom: 15px; box-shadow: 0 4px 6px -1px rgba(0,0,0,0.05); }
+        h2 { margin: 0 0 15px 0; font-size: 1.1rem; color: var(--primary); display: flex; justify-content: space-between; align-items: center; }
+        .input-group { margin-bottom: 12px; }
+        label { display: block; font-size: 0.75rem; font-weight: 700; margin-bottom: 5px; color: #64748b; text-transform: uppercase; }
+        input, select { width: 100%; padding: 12px; border: 1px solid #e2e8f0; border-radius: 8px; font-size: 1rem; box-sizing: border-box; }
+        .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+        .info-box { 
+    background: #eff6ff; 
+    padding: 12px; 
+    border-radius: 8px; 
+    margin: 10px 0; 
+    border: 1px dashed var(--primary); 
+    font-size: 0.85rem; /* Bajamos un poco el tamaño */
+    text-align: center;
+    line-height: 1.4; /* Espaciado entre líneas si se rompe en dos */
+}
+        
+        button { width: 100%; padding: 14px; border: none; border-radius: 10px; font-weight: bold; cursor: pointer; transition: 0.3s; }
+        button:disabled { opacity: 0.5; cursor: not-allowed; }
+        .btn-primary { background: var(--primary); color: white; }
+        .btn-outline { background: transparent; border: 1px solid var(--secondary); color: var(--secondary); margin-bottom: 10px; }
+        .btn-close { background: var(--warning); color: white; padding: 6px 10px; font-size: 0.75rem; width: auto; }
+        .btn-delete { background: #fee2e2; color: var(--danger); padding: 5px 10px; border-radius: 6px; width: auto; font-size: 0.85rem; }
+        .refresh-btn { background: #f1f5f9; padding: 5px 10px; border-radius: 8px; font-size: 1rem; width: auto; color: var(--primary); }
+
+        table { width: 100%; border-collapse: collapse; font-size: 0.8rem; }
+        th { text-align: left; color: #94a3b8; padding-bottom: 10px; text-transform: uppercase; font-size: 0.65rem; }
+        td { padding: 12px 5px; border-bottom: 1px solid #f1f5f9; vertical-align: middle; }
+        
+        .pnl-pos { color: var(--secondary); font-weight: bold; }
+        .pnl-neg { color: var(--danger); font-weight: bold; }
+        .badge { padding: 2px 6px; border-radius: 4px; font-size: 0.65rem; font-weight: bold; color: white; display: inline-block; }
+        .bg-long { background-color: var(--long); }
+        .bg-short { background-color: var(--short); }
+        .bg-tf { background-color: #f1f5f9; color: #64748b; }
+        #sync-status { font-size: 0.7rem; font-weight: normal; }
+
+
+/* Spinner Overlay */
+#loader-overlay {
+    position: fixed;
+    top: 0; left: 0;
+    width: 100%; height: 100%;
+    background: rgba(255, 255, 255, 0.8);
+    display: none; /* Oculto por defecto */
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    z-index: 9999;
+}
+
+.spinner {
+    width: 50px;
+    height: 50px;
+    border: 5px solid #e2e8f0;
+    border-top: 5px solid var(--primary);
+    border-radius: 50%;
+    animation: spin 1s linear infinite;
+}
+
+@keyframes spin {
+    0% { transform: rotate(0deg); }
+    100% { transform: rotate(360deg); }
+}
+
+.loader-text {
+    margin-top: 15px;
+    font-weight: bold;
+    color: var(--primary);
+    font-size: 0.9rem;
+}
+
+
+    </style>
+</head>
+<body>
+
+    <div id="loader-overlay">
+    <div class="spinner"></div>
+    <div class="loader-text">Sincronizando con la nube...</div>
+</div>
+<div class="container">
+    <div class="card">
+        <h2>Capital <span id="sync-status">Sincronizando...</span></h2>
+        <div class="grid-2">
+            <div class="input-group"><label>Saldo Actual</label><input type="number" id="capital" step="0.01" oninput="guardarSaldoLocal()"></div>
+            <div class="input-group"><label>% Riesgo</label><input type="number" id="riesgoP" value="3" step="0.1" oninput="calcularRiesgo()"></div>
+        </div>
+    </div>
+
+    <div class="card">
+        <h2>Nueva Operación</h2>
+        <div class="grid-2">
+            <div class="input-group">
+                <label>Activo</label>
+                <select id="activo" onchange="toggleOtroActivo()">
+                    <option value="BTC">BTC</option><option value="ETH">ETH</option><option value="SOL">SOL</option><option value="BNB">BNB</option><option value="OTRO">Otro...</option>
+                </select>
+            </div>
+            <div class="input-group">
+                <label>Temporalidad</label>
+                <select id="temporalidad">
+                    <option value="15M">15M</option><option value="1H">1H</option><option value="4H" selected>4H</option><option value="1D">1D</option>
+                </select>
+            </div>
+        </div>
+
+        <div id="otroActivoContainer" class="input-group" style="display: none;">
+            <label>Nombre del Activo</label><input type="text" id="otroActivoInput" placeholder="Ej: RNDR">
+        </div>
+
+        <div class="grid-2">
+            <div class="input-group"><label>Precio Entrada</label><input type="number" id="entrada" placeholder="0.00" oninput="calcularRiesgo()"></div>
+            <div class="input-group"><label>Stop Loss (SL)</label><input type="number" id="sl" placeholder="0.00" oninput="calcularRiesgo()"></div>
+        </div>
+        
+        <div class="info-box" id="displayRiesgo">Riesgo: <b>$0.00</b></div>
+        <button class="btn-primary" id="btnGuardar" onclick="guardarOperacion()">Guardar en Google Sheets</button>
+    </div>
+
+    <div class="card">
+        <h2>
+            Historial 
+            <div>
+                <button class="refresh-btn" onclick="cargarHistorial(true)">📜 Ver Todo</button>
+                <button class="refresh-btn" onclick="cargarHistorial(false)">🔄</button>
+            </div>
+        </h2>
+        <button class="btn-outline" onclick="generarPDF()">Descargar Reporte PDF</button>
+        <div style="overflow-x: auto;">
+            <table id="tradingTable">
+                <thead>
+                    <tr><th>Fecha/TF</th><th>Activo</th><th>E/SL</th><th>PnL</th><th></th></tr>
+                </thead>
+                <tbody id="tablaBody"></tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<script>
+
+
+function showLoader() {
+    document.getElementById('loader-overlay').style.display = 'flex';
+}
+
+function hideLoader() {
+    document.getElementById('loader-overlay').style.display = 'none';
+}
+
+
+
+    // REEMPLAZA ESTO POR TU URL DE IMPLEMENTACIÓN
+    const WEB_APP_URL = "https://script.google.com/macros/s/AKfycbxCz8VBSHfvacuNNbuyN-nfEtiXx_JfEa1VHucjz6AtmI4ioos5wW6MCACcIzzhTduIlQ/exec"; 
+    let tradesGlobal = [];
+
+    window.onload = () => {
+        const cap = localStorage.getItem('zasweb_capital') || "100.00";
+        document.getElementById('capital').value = cap;
+        cargarHistorial();
+    };
+
+    function guardarSaldoLocal() {
+        localStorage.setItem('zasweb_capital', document.getElementById('capital').value);
+    }
+
+    function toggleOtroActivo() {
+        document.getElementById('otroActivoContainer').style.display = document.getElementById('activo').value === 'OTRO' ? 'block' : 'none';
+    }
+
+function calcularRiesgo() {
+    const cap = parseFloat(document.getElementById('capital').value) || 0;
+    const rP = parseFloat(document.getElementById('riesgoP').value) || 0;
+    const ent = parseFloat(document.getElementById('entrada').value) || 0;
+    const sl = parseFloat(document.getElementById('sl').value) || 0;
+    
+    const riesgoUsdt = cap * (rP / 100);
+    let tamano = 0;
+    let volumen = 0; // Nueva variable para el volumen
+
+    if (ent > 0 && sl > 0 && ent !== sl) {
+        tamano = riesgoUsdt / Math.abs(ent - sl);
+        volumen = tamano * ent; // Cálculo del volumen (Lote en USDT)
+    }
+
+    // Actualizamos el HTML visualmente
+    document.getElementById('displayRiesgo').innerHTML = `
+        Riesgo: <b>$${riesgoUsdt.toFixed(2)}</b> | 
+        Unidades: <b>${tamano.toFixed(4)}</b> | 
+        Volumen: <b>$${volumen.toFixed(2)}</b>
+    `;
+    
+    return { riesgoUsdt, tamano };
+}
+
+async function cargarHistorial(traerTodo = false) {
+    const status = document.getElementById('sync-status');
+    status.innerText = "Sincronizando...";
+    showLoader();
+
+    try {
+        // Forzamos que siempre vaya el parámetro verTodo
+        const urlConFiltro = `${WEB_APP_URL}?verTodo=${traerTodo}`;
+        
+        const resp = await fetch(urlConFiltro);
+        const texto = await resp.text(); // Primero leemos como texto para depurar si hay error
+        
+        try {
+            tradesGlobal = JSON.parse(texto);
+            renderizarTabla();
+            status.innerText = traerTodo ? "Historial Completo ✅" : "Solo Abiertos ✅";
+            status.style.color = "var(--secondary)";
+        } catch (parseError) {
+            console.error("Error al leer JSON:", texto);
+            status.innerText = "Error en formato de datos ❌";
+        }
+
+    } catch (e) {
+        console.error("Error de red:", e);
+        status.innerText = "Error de conexión ❌";
+        status.style.color = "var(--danger)";
+    } finally {
+        hideLoader();
+    }
+}
+
+function renderizarTabla() {
+    const tbody = document.getElementById('tablaBody');
+    tbody.innerHTML = "";
+    
+    // DEBUG: Abre la consola (F12) para ver si llegan datos
+    console.log("Datos recibidos:", tradesGlobal);
+
+    if (!tradesGlobal || tradesGlobal.length === 0) {
+        tbody.innerHTML = "<tr><td colspan='5' style='text-align:center'>No hay operaciones registradas</td></tr>";
+        return;
+    }
+
+    // 1. Filtramos datos que tengan al menos activo e ID
+    const validTrades = tradesGlobal.filter(t => t.activo && t.id);
+
+    // 2. Ordenamiento: Abiertos primero, luego por ID (fecha) descendente
+    validTrades.sort((a, b) => {
+        const cerradaA = String(a.cerrada).toUpperCase() === "TRUE";
+        const cerradaB = String(b.cerrada).toUpperCase() === "TRUE";
+        if (cerradaA !== cerradaB) return cerradaA ? 1 : -1;
+        return b.id - a.id; 
+    });
+
+    // 3. Renderizado
+    validTrades.forEach(t => {
+        const row = document.createElement('tr');
+        const cerrada = String(t.cerrada).toUpperCase() === "TRUE";
+        
+        // Convertimos a número para asegurar que .toFixed() no falle
+        const pnlValue = parseFloat(t.pnl) || 0;
+        const entradaV = parseFloat(t.entrada) || 0;
+        const slV = parseFloat(t.sl) || 0;
+
+        if (!cerrada) row.style.backgroundColor = "#fffbeb";
+
+        const pnlHTML = cerrada 
+            ? `<span class="${pnlValue >= 0 ? 'pnl-pos' : 'pnl-neg'}">${pnlValue >= 0 ? '+' : ''}$${pnlValue.toFixed(2)}</span>`
+            : `<button class="btn-close" onclick="cerrarTrade('${t.id}')">Cerrar</button>`;
+
+        row.innerHTML = `
+            <td>${t.fecha}<br><span class="badge bg-tf">${t.tf || '-'}</span></td>
+            <td><b>${t.activo}</b><br><span class="badge ${t.tipo === 'LONG' ? 'bg-long' : 'bg-short'}">${t.tipo}</span></td>
+            <td>${entradaV.toFixed(2)}<br><span style="color:#94a3b8; font-size:0.7rem">SL: ${slV.toFixed(2)}</span></td>
+            <td>${pnlHTML}</td>
+            <td><button class="btn-delete" onclick="eliminarTrade('${t.id}')">✕</button></td>
+        `;
+        tbody.appendChild(row);
+    });
+}
+    async function guardarOperacion() {
+        const btn = document.getElementById('btnGuardar');
+        const calc = calcularRiesgo();
+        const ent = parseFloat(document.getElementById('entrada').value);
+        const sl = parseFloat(document.getElementById('sl').value);
+        let activo = document.getElementById('activo').value;
+        if (activo === 'OTRO') activo = document.getElementById('otroActivoInput').value.toUpperCase();
+
+        if (!ent || !sl || !activo) return alert("Por favor, llena los precios");
+
+        const nuevoTrade = {
+            id: Date.now().toString(),
+            fecha: new Date().toLocaleString('es-BO', { 
+                    timeZone: 'America/La_Paz', 
+                    day: '2-digit', 
+                    month: '2-digit',
+                    hour: '2-digit',
+                    minute: '2-digit'
+                }),
+            activo: activo,
+            tipo: ent > sl ? "LONG" : "SHORT",
+            tf: document.getElementById('temporalidad').value,
+            entrada: ent,
+            sl: sl,
+            riesgoUsdt: calc.riesgoUsdt.toFixed(2),
+            pnl: 0,
+            cerrada: false
+        };
+
+        btn.disabled = true;
+        btn.innerText = "Enviando...";
+
+        await fetch(WEB_APP_URL, {
+            method: 'POST',
+            mode: 'no-cors',
+            body: JSON.stringify(nuevoTrade)
+        });
+
+        setTimeout(() => {
+            document.getElementById('entrada').value = "";
+            document.getElementById('sl').value = "";
+            btn.disabled = false;
+            btn.innerText = "Guardar en Google Sheets";
+            cargarHistorial();
+        }, 1500);
+    }
+
+    async function eliminarTrade(id) {
+        if (!confirm("¿Eliminar este trade de la nube?")) return;
+        
+        await fetch(WEB_APP_URL, {
+            method: 'POST',
+            mode: 'no-cors',
+            body: JSON.stringify({ action: 'DELETE', id: id })
+        });
+
+        setTimeout(cargarHistorial, 1500);
+    }
+
+    async function cerrarTrade(id) {
+        const pnlStr = prompt("¿Cuál fue el PnL final en USDT?");
+        if (pnlStr === null || pnlStr === "") return;
+        const pnl = parseFloat(pnlStr);
+
+        const trade = tradesGlobal.find(t => t.id == id);
+        if (!trade) return;
+
+        // Actualizamos objeto para enviar
+        const tradeCerrado = { ...trade, cerrada: true, pnl: pnl };
+
+        // 1. Borramos el abierto
+        await fetch(WEB_APP_URL, { method: 'POST', mode: 'no-cors', body: JSON.stringify({ action: 'DELETE', id: id })});
+        // 2. Insertamos el cerrado
+        await fetch(WEB_APP_URL, { method: 'POST', mode: 'no-cors', body: JSON.stringify(tradeCerrado)});
+
+        // Actualizar Capital
+        const capElem = document.getElementById('capital');
+        const nuevoTotal = (parseFloat(capElem.value) + pnl).toFixed(2);
+        capElem.value = nuevoTotal;
+        guardarSaldoLocal();
+
+        setTimeout(cargarHistorial, 1500);
+    }
+
+    function generarPDF() {
+        const { jsPDF } = window.jspdf;
+        const doc = new jsPDF();
+        doc.setFontSize(18);
+        doc.text("Zasweb Trading Journal", 14, 20);
+        
+        const data = tradesGlobal.filter(t => t.id !== "id").map(t => [
+            t.fecha, t.activo, t.tipo, t.tf, t.entrada, t.sl, t.pnl
+        ]);
+
+        doc.autoTable({
+            startY: 30,
+            head: [['Fecha', 'Activo', 'Tipo', 'TF', 'Entrada', 'SL', 'PnL']],
+            body: data,
+        });
+        doc.save("Reporte_Trading.pdf");
+    }
+</script>
+
+</body>
+</html>
