@@ -1,1 +1,432 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Trading Journal Cloud - Zasweb</title>
+    
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="theme-color" content="#2563eb">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.5.23/jspdf.plugin.autotable.min.js"></script>
 
+    <style>
+        :root {
+            --primary: #2563eb; --secondary: #10b981; --warning: #f59e0b;
+            --danger: #ef4444; --dark: #1e293b; --light: #f8fafc; --white: #ffffff;
+            --long: #3b82f6; --short: #f97316;
+        }
+
+        body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background-color: #f1f5f9; margin: 0; padding: 10px; color: var(--dark); }
+        .container { max-width: 650px; margin: 0 auto; }
+        .card { background: var(--white); border-radius: 16px; padding: 20px; margin-bottom: 15px; box-shadow: 0 4px 6px -1px rgba(0,0,0,0.05); }
+        h2 { margin: 0 0 15px 0; font-size: 1.1rem; color: var(--primary); display: flex; justify-content: space-between; align-items: center; }
+        .input-group { margin-bottom: 12px; }
+        label { display: block; font-size: 0.75rem; font-weight: 700; margin-bottom: 5px; color: #64748b; text-transform: uppercase; }
+        input, select { width: 100%; padding: 12px; border: 1px solid #e2e8f0; border-radius: 8px; font-size: 1rem; box-sizing: border-box; }
+        .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+        .info-box { background: #eff6ff; padding: 12px; border-radius: 8px; margin: 10px 0; border: 1px dashed var(--primary); font-size: 0.85rem; text-align: center; line-height: 1.4; }
+        button { width: 100%; padding: 14px; border: none; border-radius: 10px; font-weight: bold; cursor: pointer; transition: 0.3s; }
+        button:disabled { opacity: 0.5; cursor: not-allowed; }
+        .btn-primary { background: var(--primary); color: white; }
+        .btn-outline { background: transparent; border: 1px solid var(--secondary); color: var(--secondary); margin-bottom: 10px; }
+        .btn-close { background: var(--warning); color: white; padding: 6px 10px; font-size: 0.75rem; width: auto; border-radius: 6px; }
+        .btn-delete { background: #fee2e2; color: var(--danger); padding: 5px 10px; border-radius: 6px; width: auto; font-size: 0.85rem; }
+        .refresh-btn { background: #f1f5f9; padding: 5px 10px; border-radius: 8px; font-size: 1rem; width: auto; color: var(--primary); }
+
+        table { width: 100%; border-collapse: collapse; font-size: 0.8rem; }
+        th { text-align: left; color: #94a3b8; padding-bottom: 10px; text-transform: uppercase; font-size: 0.65rem; }
+        td { padding: 12px 5px; border-bottom: 1px solid #f1f5f9; vertical-align: middle; }
+        .pnl-pos { color: var(--secondary); font-weight: bold; }
+        .pnl-neg { color: var(--danger); font-weight: bold; }
+        .badge { padding: 2px 6px; border-radius: 4px; font-size: 0.65rem; font-weight: bold; color: white; display: inline-block; }
+        .bg-long { background-color: var(--long); }
+        .bg-short { background-color: var(--short); }
+        .bg-tf { background-color: #f1f5f9; color: #64748b; }
+        #sync-status { font-size: 0.7rem; font-weight: normal; }
+
+        /* Loader Overlay */
+        #loader-overlay { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(255, 255, 255, 0.8); display: none; flex-direction: column; justify-content: center; align-items: center; z-index: 9999; }
+        .spinner { width: 50px; height: 50px; border: 5px solid #e2e8f0; border-top: 5px solid var(--primary); border-radius: 50%; animation: spin 1s linear infinite; }
+        @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+        .loader-text { margin-top: 15px; font-weight: bold; color: var(--primary); font-size: 0.9rem; }
+
+        /* Modal Overlay */
+        #modal-overlay { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.5); display: none; z-index: 1000; justify-content: center; align-items: center; padding: 15px; box-sizing: border-box;}
+        .modal-card { background: white; padding: 20px; border-radius: 12px; width: 100%; max-width: 400px; box-shadow: 0 10px 25px rgba(0,0,0,0.2); }
+    </style>
+</head>
+<body>
+
+<div id="loader-overlay">
+    <div class="spinner"></div>
+    <div class="loader-text">Procesando en la nube...</div>
+</div>
+
+<div id="modal-overlay">
+    <div class="modal-card">
+        <h2>Cerrar Operación</h2>
+        <input type="hidden" id="modalId">
+        <input type="hidden" id="modalMaxTamano">
+        
+        <div class="input-group">
+            <label>Tipo de Cierre</label>
+            <select id="modalTipoCierre" onchange="toggleInputsCierre()">
+                <option value="TOTAL">Cierre Total</option>
+                <option value="PARCIAL">Cierre Parcial</option>
+            </select>
+        </div>
+        
+        <div class="input-group" id="grpTamano" style="display:none;">
+            <label>Lotaje a cerrar (Max: <span id="lblMaxTamano">0</span>)</label>
+            <input type="number" id="modalTamano" step="0.0001" placeholder="Ej: 0.009">
+        </div>
+
+        <div class="grid-2">
+            <div class="input-group">
+                <label>Precio de Cierre</label>
+                <input type="number" id="modalPrecio" step="0.0001" placeholder="0.00">
+            </div>
+            <div class="input-group">
+                <label>PnL (USDT)</label>
+                <input type="number" id="modalPnl" step="0.01" placeholder="Ej: 5.50 o -2.10">
+            </div>
+        </div>
+
+        <div class="grid-2" style="margin-top: 15px;">
+            <button class="btn-outline" style="margin-bottom:0;" onclick="cerrarModal()">Cancelar</button>
+            <button class="btn-primary" id="btnConfirmarCierre" onclick="ejecutarCierre()">Confirmar</button>
+        </div>
+    </div>
+</div>
+
+<div class="container">
+    <div class="card">
+        <h2>Capital <span id="sync-status">Sincronizando...</span></h2>
+        <div class="grid-2">
+            <div class="input-group"><label>Saldo Actual</label><input type="number" id="capital" step="0.01" oninput="guardarSaldoLocal(); calcularRiesgo()"></div>
+            <div class="input-group"><label>% Riesgo</label><input type="number" id="riesgoP" value="3" step="0.1" oninput="calcularRiesgo()"></div>
+            <div class="input-group"><label>Comisión Exchange (%)</label><input type="number" id="comision" value="0.05" step="0.01" oninput="calcularRiesgo()"></div>
+            <div class="input-group">
+                <label>Temporalidad</label>
+                <select id="temporalidad">
+                    <option value="15M">15M</option><option value="1H">1H</option><option value="4H" selected>4H</option><option value="1D">1D</option>
+                </select>
+            </div>
+        </div>
+    </div>
+
+    <div class="card">
+        <h2>Nueva Operación</h2>
+        <div class="grid-2">
+            <div class="input-group">
+                <label>Activo</label>
+                <select id="activo" onchange="toggleOtroActivo()">
+                    <option value="BTC">BTC</option><option value="ETH">ETH</option><option value="SOL">SOL</option><option value="BNB">BNB</option><option value="OTRO">Otro...</option>
+                </select>
+            </div>
+            <div class="input-group" id="otroActivoContainer" style="display: none;">
+                <label>Nombre del Activo</label><input type="text" id="otroActivoInput" placeholder="Ej: RNDR">
+            </div>
+        </div>
+
+        <div class="grid-2">
+            <div class="input-group">
+                <label>Dirección</label>
+                <select id="tipoPosicion" onchange="calcularSlPorDeslizamiento()">
+                    <option value="LONG">LONG</option><option value="SHORT">SHORT</option>
+                </select>
+            </div>
+            <div class="input-group">
+                <label>% Distancia SL (Opcional)</label>
+                <input type="number" id="slDist" placeholder="Ej: 1" step="0.1" oninput="calcularSlPorDeslizamiento()">
+            </div>
+        </div>
+
+        <div class="grid-2">
+            <div class="input-group"><label>Precio Entrada</label><input type="number" id="entrada" placeholder="0.00" oninput="calcularSlPorDeslizamiento()"></div>
+            <div class="input-group"><label>Stop Loss (SL)</label><input type="number" id="sl" placeholder="0.00" oninput="limpiarDeslizamiento()"></div>
+        </div>
+
+        <div class="info-box" id="displayRiesgo">Riesgo: <b>$0.00</b> | Unidades: <b>0.00</b> | Volumen: <b>$0.00</b></div>
+        <button class="btn-primary" id="btnGuardar" onclick="guardarOperacion()">Guardar en Google Sheets</button>
+    </div>
+
+    <div class="card">
+        <h2>
+            Historial 
+            <div>
+                <button class="refresh-btn" onclick="cargarHistorial(true)">📜 Ver Todo</button>
+                <button class="refresh-btn" onclick="cargarHistorial(false)">🔄</button>
+            </div>
+        </h2>
+        <button class="btn-outline" onclick="generarPDF()">Descargar Reporte PDF</button>
+        <div style="overflow-x: auto;">
+            <table id="tradingTable">
+                <thead>
+                    <tr><th>Fecha/TF</th><th>Activo/Lot</th><th>E/SL</th><th>PnL/Cierre</th><th></th></tr>
+                </thead>
+                <tbody id="tablaBody"></tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<script>
+    // REEMPLAZA ESTA URL CON LA TUYA DESPUÉS DE UN NUEVO DESPLIEGUE
+    const WEB_APP_URL = "https://script.google.com/macros/s/AKfycbzLGPiKNeGZhvZFmZHp-E2wsiq2sFQSiyFEUYI1qjAilx14MPxgnjRfL39ufRG8Uwsy/exec"; 
+    let tradesGlobal = [];
+
+    window.onload = () => {
+        const cap = localStorage.getItem('zasweb_capital') || "1000.00";
+        document.getElementById('capital').value = cap;
+        cargarHistorial();
+    };
+
+    function guardarSaldoLocal() { localStorage.setItem('zasweb_capital', document.getElementById('capital').value); }
+    function showLoader() { document.getElementById('loader-overlay').style.display = 'flex'; }
+    function hideLoader() { document.getElementById('loader-overlay').style.display = 'none'; }
+    function toggleOtroActivo() { document.getElementById('otroActivoContainer').style.display = document.getElementById('activo').value === 'OTRO' ? 'block' : 'none'; }
+
+    // Calcula el SL automáticamente si se introduce el %
+    function calcularSlPorDeslizamiento() {
+        const ent = parseFloat(document.getElementById('entrada').value) || 0;
+        const slDist = parseFloat(document.getElementById('slDist').value) || 0;
+        const tipo = document.getElementById('tipoPosicion').value;
+
+        if (ent > 0 && slDist > 0) {
+            let slCalculado = tipo === 'LONG' ? ent * (1 - (slDist/100)) : ent * (1 + (slDist/100));
+            document.getElementById('sl').value = slCalculado.toFixed(5);
+        }
+        calcularRiesgo();
+    }
+
+    // Borra el % si el usuario decide meter el SL a mano para no generar conflictos lógicos
+    function limpiarDeslizamiento() {
+        document.getElementById('slDist').value = "";
+        calcularRiesgo();
+    }
+
+    // Cálculo matemático considerando comisiones para que la pérdida máxima sea EXACTA al % de la cuenta
+    function calcularRiesgo() {
+        const cap = parseFloat(document.getElementById('capital').value) || 0;
+        const rP = parseFloat(document.getElementById('riesgoP').value) || 0;
+        const comisionP = parseFloat(document.getElementById('comision').value) || 0;
+        const ent = parseFloat(document.getElementById('entrada').value) || 0;
+        const sl = parseFloat(document.getElementById('sl').value) || 0;
+
+        const riesgoUsdt = cap * (rP / 100);
+        let tamano = 0;
+        let volumen = 0;
+
+        if (ent > 0 && sl > 0 && ent !== sl) {
+            const comisionDec = comisionP / 100;
+            // Fórmula: Riesgo = Tamaño * (|Entrada - SL| + (Entrada + SL) * comisionDec)
+            const divisor = Math.abs(ent - sl) + (ent + sl) * comisionDec;
+            tamano = riesgoUsdt / divisor;
+            volumen = tamano * ent; 
+        }
+
+        document.getElementById('displayRiesgo').innerHTML = `
+            Riesgo: <b>$${riesgoUsdt.toFixed(2)}</b> | 
+            Unidades: <b>${tamano.toFixed(5)}</b> | 
+            Volumen: <b>$${volumen.toFixed(2)}</b>
+        `;
+        return { riesgoUsdt, tamano };
+    }
+
+    async function cargarHistorial(traerTodo = false) {
+        const status = document.getElementById('sync-status');
+        status.innerText = "Sincronizando...";
+        showLoader();
+
+        try {
+            const urlConFiltro = `${WEB_APP_URL}?verTodo=${traerTodo}`;
+            const resp = await fetch(urlConFiltro);
+            const texto = await resp.text(); 
+            tradesGlobal = JSON.parse(texto);
+            renderizarTabla();
+            status.innerText = traerTodo ? "Historial Completo ✅" : "Solo Abiertos ✅";
+            status.style.color = "var(--secondary)";
+        } catch (e) {
+            console.error("Error:", e);
+            status.innerText = "Error de conexión ❌";
+            status.style.color = "var(--danger)";
+        } finally {
+            hideLoader();
+        }
+    }
+
+    function renderizarTabla() {
+        const tbody = document.getElementById('tablaBody');
+        tbody.innerHTML = "";
+        const validTrades = tradesGlobal.filter(t => t.activo && t.id);
+
+        validTrades.sort((a, b) => {
+            const cerradaA = String(a.cerrada).toUpperCase() === "TRUE";
+            const cerradaB = String(b.cerrada).toUpperCase() === "TRUE";
+            if (cerradaA !== cerradaB) return cerradaA ? 1 : -1;
+            return b.id - a.id; 
+        });
+
+        validTrades.forEach(t => {
+            const row = document.createElement('tr');
+            const cerrada = String(t.cerrada).toUpperCase() === "TRUE";
+            const pnlValue = parseFloat(t.pnl) || 0;
+            const entradaV = parseFloat(t.entrada) || 0;
+            const slV = parseFloat(t.sl) || 0;
+            const tamanoV = parseFloat(t.tamano) || 0;
+            const pCierreV = parseFloat(t.precio_cierre) || 0;
+
+            if (!cerrada) row.style.backgroundColor = "#fffbeb";
+
+            let pnlHTML = "";
+            if (cerrada) {
+                pnlHTML = `<span class="${pnlValue >= 0 ? 'pnl-pos' : 'pnl-neg'}">${pnlValue >= 0 ? '+' : ''}$${pnlValue.toFixed(2)}</span><br><span style="color:#64748b; font-size:0.7rem;">Cierre: ${pCierreV > 0 ? pCierreV.toFixed(2) : '-'}</span>`;
+            } else {
+                pnlHTML = `<button class="btn-close" onclick="abrirModal('${t.id}')">Cerrar</button>`;
+            }
+
+            row.innerHTML = `
+                <td>${t.fecha}<br><span class="badge bg-tf">${t.tf || '-'}</span></td>
+                <td><b>${t.activo}</b><br><span class="badge ${t.tipo === 'LONG' ? 'bg-long' : 'bg-short'}">${t.tipo}</span><br><span style="font-size:0.7rem; color:#64748b;">Lot: ${tamanoV.toFixed(5)}</span></td>
+                <td>${entradaV.toFixed(2)}<br><span style="color:#94a3b8; font-size:0.7rem">SL: ${slV.toFixed(2)}</span></td>
+                <td>${pnlHTML}</td>
+                <td><button class="btn-delete" onclick="eliminarTrade('${t.id}')">✕</button></td>
+            `;
+            tbody.appendChild(row);
+        });
+    }
+
+    async function guardarOperacion() {
+        const btn = document.getElementById('btnGuardar');
+        const calc = calcularRiesgo();
+        const ent = parseFloat(document.getElementById('entrada').value);
+        const sl = parseFloat(document.getElementById('sl').value);
+        let activo = document.getElementById('activo').value;
+        if (activo === 'OTRO') activo = document.getElementById('otroActivoInput').value.toUpperCase();
+
+        if (!ent || !sl || !activo) return alert("Por favor, llena los precios");
+
+const nuevoTrade = {
+            id: Date.now().toString(),
+            fecha: new Date().toLocaleString('es-BO', { timeZone: 'America/La_Paz', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }),
+            activo: activo,
+            tipo: document.getElementById('tipoPosicion').value, 
+            tf: document.getElementById('temporalidad').value,
+            entrada: ent,
+            sl: sl,
+            riesgoUsdt: Number(calc.riesgoUsdt.toFixed(2)), // ◄ CORREGIDO: Ahora va como número puro
+            pnl: 0,
+            cerrada: false,
+            tamano: Number(calc.tamano.toFixed(6)),         // ◄ CORREGIDO: Ahora va como número puro
+            precio_cierre: ""
+        };
+
+        btn.disabled = true; btn.innerText = "Enviando...";
+        await fetch(WEB_APP_URL, { method: 'POST', mode: 'no-cors', body: JSON.stringify(nuevoTrade) });
+
+        setTimeout(() => {
+            document.getElementById('entrada').value = ""; document.getElementById('sl').value = ""; document.getElementById('slDist').value = "";
+            btn.disabled = false; btn.innerText = "Guardar en Google Sheets";
+            cargarHistorial();
+        }, 1500);
+    }
+
+    async function eliminarTrade(id) {
+        if (!confirm("¿Eliminar este trade de la nube?")) return;
+        showLoader();
+        await fetch(WEB_APP_URL, { method: 'POST', mode: 'no-cors', body: JSON.stringify({ action: 'DELETE', id: id }) });
+        setTimeout(cargarHistorial, 1500);
+    }
+
+    /* LÓGICA MODAL DE CIERRE */
+    function abrirModal(id) {
+        const t = tradesGlobal.find(x => x.id == id);
+        if(!t) return;
+        document.getElementById('modalId').value = t.id;
+        document.getElementById('modalMaxTamano').value = t.tamano;
+        document.getElementById('lblMaxTamano').innerText = parseFloat(t.tamano).toFixed(5);
+        document.getElementById('modalTamano').value = t.tamano;
+        document.getElementById('modalPrecio').value = '';
+        document.getElementById('modalPnl').value = '';
+        document.getElementById('modalTipoCierre').value = 'TOTAL';
+        toggleInputsCierre();
+        document.getElementById('modal-overlay').style.display = 'flex';
+    }
+
+    function toggleInputsCierre() {
+        const tipo = document.getElementById('modalTipoCierre').value;
+        const inputTamano = document.getElementById('grpTamano');
+        const maxT = document.getElementById('modalMaxTamano').value;
+        if(tipo === 'PARCIAL') {
+            inputTamano.style.display = 'block';
+            document.getElementById('modalTamano').value = ''; 
+        } else {
+            inputTamano.style.display = 'none';
+            document.getElementById('modalTamano').value = maxT;
+        }
+    }
+
+    function cerrarModal() { document.getElementById('modal-overlay').style.display = 'none'; }
+
+    async function ejecutarCierre() {
+        const id = document.getElementById('modalId').value;
+        const tipoCierre = document.getElementById('modalTipoCierre').value;
+        const tamanoCerrar = parseFloat(document.getElementById('modalTamano').value);
+        const precioCierre = parseFloat(document.getElementById('modalPrecio').value);
+        const pnl = parseFloat(document.getElementById('modalPnl').value);
+        const btn = document.getElementById('btnConfirmarCierre');
+
+        if(isNaN(pnl) || isNaN(precioCierre) || isNaN(tamanoCerrar) || tamanoCerrar <= 0) return alert("Rellena correctamente los datos.");
+
+        const tradeOriginal = tradesGlobal.find(t => t.id == id);
+        const tamanoOriginal = parseFloat(tradeOriginal.tamano);
+
+        if(tamanoCerrar > tamanoOriginal) return alert("El lotaje a cerrar no puede ser mayor al abierto.");
+
+        btn.disabled = true; btn.innerText = "Procesando...";
+        showLoader();
+
+        // Si el cierre parcial deja 0, lo forzamos a total.
+        const esCierreTotal = (tipoCierre === 'TOTAL') || (tamanoCerrar >= tamanoOriginal);
+
+        if(esCierreTotal) {
+            const tradeCerrado = { ...tradeOriginal, cerrada: true, pnl: pnl, precio_cierre: precioCierre, tamano: tamanoCerrar };
+            await fetch(WEB_APP_URL, { method: 'POST', mode: 'no-cors', body: JSON.stringify({ action: 'DELETE', id: id })});
+            await fetch(WEB_APP_URL, { method: 'POST', mode: 'no-cors', body: JSON.stringify(tradeCerrado)});
+        } else {
+            // Parcial: Creamos un registro nuevo como cerrado, y re-subimos el original restando el lotaje.
+            const lotajeRestante = Number((tamanoOriginal - tamanoCerrar).toFixed(6)); // ◄ CORREGIDO
+            
+            const tradeFraccionCerrada = { ...tradeOriginal, id: Date.now().toString(), cerrada: true, pnl: pnl, precio_cierre: precioCierre, tamano: tamanoCerrar };
+            const tradeFraccionAbierta = { ...tradeOriginal, tamano: lotajeRestante };
+            await fetch(WEB_APP_URL, { method: 'POST', mode: 'no-cors', body: JSON.stringify({ action: 'DELETE', id: id })});
+            await fetch(WEB_APP_URL, { method: 'POST', mode: 'no-cors', body: JSON.stringify(tradeFraccionCerrada)});
+            await fetch(WEB_APP_URL, { method: 'POST', mode: 'no-cors', body: JSON.stringify(tradeFraccionAbierta)});
+        }
+
+        // Actualizamos saldo de cuenta
+        const capElem = document.getElementById('capital');
+        capElem.value = (parseFloat(capElem.value) + pnl).toFixed(2);
+        guardarSaldoLocal();
+
+        setTimeout(() => {
+            cerrarModal();
+            btn.disabled = false; btn.innerText = "Confirmar";
+            cargarHistorial();
+        }, 1500);
+    }
+
+    function generarPDF() {
+        const { jsPDF } = window.jspdf; const doc = new jsPDF();
+        doc.setFontSize(18); doc.text("Zasweb Trading Journal", 14, 20);
+        const data = tradesGlobal.filter(t => t.id !== "id").map(t => [t.fecha, t.activo, t.tipo, t.entrada, t.sl, parseFloat(t.tamano).toFixed(5), t.pnl]);
+        doc.autoTable({ startY: 30, head: [['Fecha', 'Activo', 'Tipo', 'Entrada', 'SL', 'Lotes', 'PnL']], body: data });
+        doc.save("Reporte_Trading.pdf");
+    }
+</script>
+
+</body>
+</html>
