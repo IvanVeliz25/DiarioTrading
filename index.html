@@ -309,18 +309,18 @@
 
         if (!ent || !sl || !activo) return alert("Por favor, llena los precios");
 
-        const nuevoTrade = {
+const nuevoTrade = {
             id: Date.now().toString(),
             fecha: new Date().toLocaleString('es-BO', { timeZone: 'America/La_Paz', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }),
             activo: activo,
-            tipo: document.getElementById('tipoPosicion').value, // Tomado directo del select
+            tipo: document.getElementById('tipoPosicion').value, 
             tf: document.getElementById('temporalidad').value,
             entrada: ent,
             sl: sl,
-            riesgoUsdt: calc.riesgoUsdt.toFixed(2),
+            riesgoUsdt: Number(calc.riesgoUsdt.toFixed(2)), // ◄ CORREGIDO: Ahora va como número puro
             pnl: 0,
             cerrada: false,
-            tamano: calc.tamano.toFixed(6),
+            tamano: Number(calc.tamano.toFixed(6)),         // ◄ CORREGIDO: Ahora va como número puro
             precio_cierre: ""
         };
 
@@ -398,11 +398,10 @@
             await fetch(WEB_APP_URL, { method: 'POST', mode: 'no-cors', body: JSON.stringify(tradeCerrado)});
         } else {
             // Parcial: Creamos un registro nuevo como cerrado, y re-subimos el original restando el lotaje.
-            const lotajeRestante = tamanoOriginal - tamanoCerrar;
+            const lotajeRestante = Number((tamanoOriginal - tamanoCerrar).toFixed(6)); // ◄ CORREGIDO
             
             const tradeFraccionCerrada = { ...tradeOriginal, id: Date.now().toString(), cerrada: true, pnl: pnl, precio_cierre: precioCierre, tamano: tamanoCerrar };
-            const tradeFraccionAbierta = { ...tradeOriginal, tamano: lotajeRestante }; // Mismo ID, distinto lotaje
-
+            const tradeFraccionAbierta = { ...tradeOriginal, tamano: lotajeRestante };
             await fetch(WEB_APP_URL, { method: 'POST', mode: 'no-cors', body: JSON.stringify({ action: 'DELETE', id: id })});
             await fetch(WEB_APP_URL, { method: 'POST', mode: 'no-cors', body: JSON.stringify(tradeFraccionCerrada)});
             await fetch(WEB_APP_URL, { method: 'POST', mode: 'no-cors', body: JSON.stringify(tradeFraccionAbierta)});
